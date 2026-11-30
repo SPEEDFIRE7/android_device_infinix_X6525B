@@ -93,11 +93,12 @@ jobs:
 
           # Keep the generated tree isolated from the existing recovery source.
           git rm -r -f --ignore-unmatch .
+          git clean -fdx
           cp -a "$RUNNER_TEMP/generated-device-tree/." .
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
+          git add -A -f
 
           if git diff --cached --quiet; then
             echo "Generated tree is identical to the current output branch."
