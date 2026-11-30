@@ -61,7 +61,7 @@ jobs:
           file recovery.img
           python -m twrpdtgen recovery.img
 
-          TREE="$(find output -mindepth 2 -maxdepth 2 -type f -name BoardConfig.mk -printf '%h\n' | head -n 1)"
+          TREE="$(find output -type f -name BoardConfig.mk -printf '%h\n' | head -n 1)"
           if [ -z "$TREE" ]; then
             echo "::error::twrpdtgen did not produce a device tree containing BoardConfig.mk"
             find output -maxdepth 4 -type f -print 2>/dev/null || true
