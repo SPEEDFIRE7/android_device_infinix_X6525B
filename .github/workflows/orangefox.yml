@@ -1,0 +1,112 @@
+name: OrangeFox Recovery - Infinix X6525B
+
+on:
+  workflow_dispatch:
+    inputs:
+      manifest_branch:
+        description: OrangeFox manifest branch
+        required: true
+        default: fox_12.1
+        type: string
+      device_tree_branch:
+        description: Device tree branch
+        required: true
+        default: twrpdtgen-generated
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: namespace-profile-speed
+    timeout-minutes: 360
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      FOX_BUILD_DEVICE: X6525B
+      ALLOW_MISSING_DEPENDENCIES: "true"
+      LC_ALL: C
+      USE_CCACHE: "1"
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_SIZE: 30G
+
+    steps:
+      - name: Checkout device tree
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.device_tree_branch }}
+          path: device-tree
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential ccache curl flex g++-multilib \
+            gcc-multilib git git-lfs gnupg gperf imagemagick \
+            lib32readline-dev lib32z1-dev libelf-dev liblz4-tool \
+            libncurses5-dev libsdl1.2-dev libssl-dev libxml2 \
+            libxml2-utils lzop pngcrush rsync schedtool \
+            squashfs-tools xsltproc zip zlib1g-dev python3 python-is-python3
+
+      - name: Install repo tool
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+          chmod a+x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Initialize OrangeFox source
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/orangefox"
+          cd "$GITHUB_WORKSPACE/orangefox"
+          repo init --depth=1 -u https://gitlab.com/OrangeFox/Manifest.git -b "${{ inputs.manifest_branch }}"
+
+      - name: Sync OrangeFox source
+        run: |
+          cd "$GITHUB_WORKSPACE/orangefox"
+          repo sync -c --force-sync --no-clone-bundle --no-tags -j"$(nproc --all)"
+
+      - name: Add X6525B device tree
+        run: |
+          set -euo pipefail
+          DEST="$GITHUB_WORKSPACE/orangefox/device/infinix/X6525B"
+          mkdir -p "$DEST"
+          tar --exclude=.git --exclude=.github -cf - -C "$GITHUB_WORKSPACE/device-tree" . | tar -xf - -C "$DEST"
+          test -s "$DEST/BoardConfig.mk"
+          test -s "$DEST/twrp_X6525B.mk"
+          test -s "$DEST/AndroidProducts.mk"
+          echo "Device tree files:"
+          ls -lh "$DEST"
+
+      - name: Build OrangeFox boot image
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/orangefox"
+          export FOX_BUILD_DEVICE=X6525B
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export LC_ALL=C
+          export OF_MAINTAINER=SPEEDFIRE7
+          export FOX_USE_TWRP_RECOVERY_IMAGE_BUILDER=1
+          source build/envsetup.sh
+          lunch twrp_X6525B-eng
+          mka -j"$(nproc --all)" adbd bootimage
+
+      - name: Collect build output
+        if: always()
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/orangefox-output"
+          OUT="$GITHUB_WORKSPACE/orangefox/out/target/product/X6525B"
+          if [ -d "$OUT" ]; then
+            find "$OUT" -maxdepth 1 -type f \\( -name "*.img" -o -name "*.zip" \\) -exec cp -v {} "$GITHUB_WORKSPACE/orangefox-output/" \\;
+          fi
+          ls -lah "$GITHUB_WORKSPACE/orangefox-output" || true
+
+      - name: Upload OrangeFox artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrangeFox-X6525B
+          path: orangefox-output/*
+          if-no-files-found: warn
+          retention-days: 14
