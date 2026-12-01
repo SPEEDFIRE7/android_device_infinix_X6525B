@@ -22,9 +22,5 @@ PRODUCT_PACKAGES += \
     bootctrl.mt6765
 
 
-PRODUCT_PACKAGES += \
-    otapreopt_script \
-    cppreopts.sh \
-    update_engine \
-    update_verifier \
-    update_engine_sideload
+# Android OTA post-install/update-engine utilities are not required
+# in the recovery ramdisk. Keep boot control packages above for A/B slot handling.
